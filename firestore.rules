@@ -1,0 +1,225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.size() >= 4 && roomId.size() <= 12 && roomId.matches('^[A-Z0-9]{4,12}$');
+    }
+
+    function isRoomOwner(roomId) {
+      return isVerifiedUser()
+        && isValidRoomId(roomId)
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidTeacherProfile(data, uid) {
+      return data is map
+        && data.keys().hasAll(['uid', 'roomId', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'roomId', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.roomId is string && isValidRoomId(data.roomId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRoom(data, roomId) {
+      return data is map
+        && data.keys().hasAll(['roomId', 'ownerId', 'label', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'ownerId', 'label', 'createdAt', 'updatedAt'])
+        && data.roomId is string && data.roomId == roomId && isValidRoomId(data.roomId)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScoresMap(scores) {
+      return scores is map
+        && scores.keys().hasAll(['stage1', 'stage2', 'stage3', 'stage4'])
+        && scores.keys().hasOnly(['stage1', 'stage2', 'stage3', 'stage4'])
+        && (scores.stage1 is int || scores.stage1 is float) && scores.stage1 >= 0 && scores.stage1 <= 40
+        && (scores.stage2 is int || scores.stage2 is float) && scores.stage2 >= 0 && scores.stage2 <= 20
+        && (scores.stage3 is int || scores.stage3 is float) && scores.stage3 >= 0 && scores.stage3 <= 20
+        && (scores.stage4 is int || scores.stage4 is float) && scores.stage4 >= 0 && scores.stage4 <= 20;
+    }
+
+    function isValidStudentRecord(data, recordId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'key', 'name', 'className', 'scores', 'totalScore',
+          'completedStageCount', 'attempts', 'stars', 'durationSeconds',
+          'completedAt', 'reviewItems', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'key', 'name', 'className', 'scores', 'totalScore',
+          'completedStageCount', 'attempts', 'stars', 'durationSeconds',
+          'completedAt', 'reviewItems', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == recordId && isValidId(data.id)
+        && data.key is string && data.key.size() >= 3 && data.key.size() <= 120
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 40
+        && isValidScoresMap(data.scores)
+        && (data.totalScore is int || data.totalScore is float)
+        && data.totalScore >= 0 && data.totalScore <= 100
+        && math.abs((data.scores.stage1 + data.scores.stage2 + data.scores.stage3 + data.scores.stage4) - data.totalScore) <= 0.15
+        && data.completedStageCount is int && data.completedStageCount >= 0 && data.completedStageCount <= 4
+        && data.attempts is int && data.attempts >= 1 && data.attempts <= 999
+        && data.stars is int && data.stars >= 0 && data.stars <= 3
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.completedAt is string && data.completedAt.size() >= 1 && data.completedAt.size() <= 40
+        && data.reviewItems is list && data.reviewItems.size() <= 60
+        && (data.reviewItems.size() == 0 || data.reviewItems[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuestionBank(data) {
+      return data is map
+        && data.keys().hasAll([
+          'mcq', 'trueFalse', 'matchPairs', 'fillBlank', 'fillBlankWords',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mcq', 'trueFalse', 'matchPairs', 'fillBlank', 'fillBlankWords',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.mcq is list && data.mcq.size() >= 1 && data.mcq.size() <= 100 && data.mcq[0] is map
+        && data.trueFalse is list && data.trueFalse.size() >= 1 && data.trueFalse.size() <= 100 && data.trueFalse[0] is map
+        && data.matchPairs is list && data.matchPairs.size() >= 1 && data.matchPairs.size() <= 40 && data.matchPairs[0] is map
+        && data.fillBlank is list && data.fillBlank.size() >= 1 && data.fillBlank.size() <= 100 && data.fillBlank[0] is map
+        && data.fillBlankWords is list && data.fillBlankWords.size() >= 1 && data.fillBlankWords.size() <= 100 && data.fillBlankWords[0] is string
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Multi-Teacher Rooms ----------
+    // Private teacher profile mapping Auth UID -> Room ID
+    match /teacherProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && request.auth.uid == uid
+        && isValidTeacherProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(incoming().roomId))
+        && getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.ownerId == uid;
+
+      allow update, delete: if false;
+    }
+
+    // Room document: any player with the exact room code can verify the room exists.
+    // Only the room owner can modify room metadata.
+    match /rooms/{roomId} {
+      allow get: if isValidRoomId(roomId);
+      allow list: if false;
+
+      allow create: if isValidRoomId(roomId)
+        && isVerifiedUser()
+        && isValidRoom(incoming(), roomId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidRoomId(roomId)
+        && isVerifiedUser()
+        && isValidRoom(incoming(), roomId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Student scores scoped strictly to this teacher's room
+      match /studentRecords/{recordId} {
+        allow get: if isValidRoomId(roomId)
+          && isValidId(recordId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow list: if isValidRoomId(roomId) && isRoomOwner(roomId);
+
+        allow create: if isValidRoomId(roomId)
+          && isValidId(recordId)
+          && isValidStudentRecord(incoming(), recordId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+
+        allow update: if isValidRoomId(roomId)
+          && isValidId(recordId)
+          && isValidStudentRecord(incoming(), recordId)
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'className', 'scores', 'totalScore', 'completedStageCount',
+            'attempts', 'stars', 'durationSeconds', 'completedAt', 'reviewItems', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && (
+            (isVerifiedUser() && get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid)
+            || (
+              incoming().key == existing().key
+              && incoming().totalScore >= existing().totalScore
+              && incoming().attempts >= existing().attempts
+            )
+          );
+
+        allow delete: if isValidRoomId(roomId) && isValidId(recordId) && isRoomOwner(roomId);
+      }
+
+      // Per-teacher custom Tin học 5 question bank
+      match /config/questionBank {
+        allow get: if isValidRoomId(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+        allow list: if false;
+
+        allow create: if isValidRoomId(roomId)
+          && isRoomOwner(roomId)
+          && isValidQuestionBank(incoming())
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidRoomId(roomId)
+          && isRoomOwner(roomId)
+          && isValidQuestionBank(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'mcq', 'trueFalse', 'matchPairs', 'fillBlank', 'fillBlankWords',
+            'updatedBy', 'updatedAt'
+          ]);
+
+        allow delete: if isValidRoomId(roomId) && isRoomOwner(roomId);
+      }
+    }
+  }
+}

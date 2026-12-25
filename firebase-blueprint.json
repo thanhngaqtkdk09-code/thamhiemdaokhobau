@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Private pointer mapping a signed-in teacher UID to their personal classroom room code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]{4,12}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "roomId", "createdAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "A teacher's private classroom room containing student score records and custom question bank.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]{4,12}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "ownerId", "label", "createdAt", "updatedAt"]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Best score record for a student playing inside a specific teacher room.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "scores": {
+          "type": "object"
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "completedStageCount": {
+          "type": "integer"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "reviewItems": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "key",
+        "name",
+        "className",
+        "scores",
+        "totalScore",
+        "completedStageCount",
+        "attempts",
+        "stars",
+        "durationSeconds",
+        "completedAt",
+        "reviewItems",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuestionBank": {
+      "title": "QuestionBank",
+      "description": "A teacher room's shared Tin học 5 question bank editable only by the room owner.",
+      "type": "object",
+      "properties": {
+        "mcq": { "type": "array" },
+        "trueFalse": { "type": "array" },
+        "matchPairs": { "type": "array" },
+        "fillBlank": { "type": "array" },
+        "fillBlankWords": { "type": "array" },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "mcq",
+        "trueFalse",
+        "matchPairs",
+        "fillBlank",
+        "fillBlankWords",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teacherProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Maps a teacher's Firebase Auth UID to their personal room code."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Teacher room metadata. Publicly gettable by exact room code so students can join; writable only by owner."
+    },
+    "/rooms/{roomId}/studentRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Best score records for students playing inside a teacher's room. Listable/deletable strictly by room owner."
+    },
+    "/rooms/{roomId}/config/questionBank": {
+      "schema": { "$ref": "#/entities/QuestionBank" },
+      "description": "Custom Tin học 5 question bank for a specific teacher's room."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Thám Hiểm Đảo Kho Báu Tin Học 4",
+  "description": "Trò chơi phiêu lưu giáo dục 3D Cartoon dành cho học sinh lớp 4 khám phá 4 hòn đảo kiến thức Tin học và thu thập kho báu tri thức.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
